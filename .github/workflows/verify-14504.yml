@@ -1,0 +1,32 @@
+name: Verify importance filter
+on:
+  push:
+    branches: [ci/14504]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: nextcloud/setup-server-action@34b73d5b0e3633f83a52227d00cc2a6c41d01d9a
+        with:
+          nextcloud-version: master
+          php-version: '8.4'
+          node-version: 'false'
+          install: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: nextcloud/apps/mail
+          fetch-depth: 3
+      - run: composer install --no-interaction
+        working-directory: nextcloud/apps/mail
+      - name: Verify regression before and after the fix
+        working-directory: nextcloud/apps/mail
+        run: |
+          file=lib/Service/Classification/NewMessagesClassifier.php
+          git restore --source=HEAD~2 -- "$file"
+          if composer test:unit -- --filter testSkipsFlaggedOrTaggedMessages >/tmp/before 2>&1; then exit 1; fi
+          cat /tmp/before
+          grep -F 'Failures: 1' /tmp/before
+          git restore -- "$file"
+          composer test:unit
