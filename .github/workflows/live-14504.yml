@@ -38,6 +38,7 @@ jobs:
           php occ config:system:set logfile --value /tmp/mail-live.log
           OC_PASS=example-test-password php occ user:add --password-from-env tester
           php occ mail:account:create-imap tester Test user@domain.tld 127.0.0.1 993 ssl user@domain.tld mypassword 127.0.0.1 25 none user@domain.tld mypassword
+          php -r 'require "lib/base.php"; $a=\OCP\Server::get(\OCA\Mail\Db\MailAccountMapper::class)->findById(1); \OCP\Server::get(\OCA\Mail\Db\TagMapper::class)->createDefaultTags($a);'
           php occ mail:account:sync 1
           python3 - <<'PY'
           import imaplib, ssl
