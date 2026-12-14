@@ -1,0 +1,59 @@
+name: Live IMAP importance regression
+on:
+  push:
+    branches: [ci/live-14504]
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    services:
+      imap:
+        image: ghcr.io/christophwurst/docker-imap-devel:v1.5.0@sha256:c60380bd48a3dbdc67fcbb5a6abc071d274c02bbc7f1eaac673c268b907fede4
+        env:
+          MAILNAME: mail.domain.tld
+          MAIL_ADDRESS: user@domain.tld
+          MAIL_PASS: mypassword
+        ports: [143:143, 993:993]
+    steps:
+      - uses: nextcloud/setup-server-action@34b73d5b0e3633f83a52227d00cc2a6c41d01d9a
+        with:
+          nextcloud-version: master
+          php-version: '8.4'
+          node-version: 'false'
+          install: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: nextcloud/apps/mail
+      - run: composer install --no-interaction
+        working-directory: nextcloud/apps/mail
+      - name: Sync flagged and ordinary messages through Dovecot
+        working-directory: nextcloud
+        run: |
+          set -eu
+          php occ app:enable mail
+          php occ config:system:set allow_local_remote_servers --type bool --value true
+          php occ config:system:set app.mail.verify-tls-peer --type bool --value false
+          php occ config:system:set loglevel --type integer --value 0
+          php occ config:system:set logfile --value /tmp/mail-live.log
+          OC_PASS=example-test-password php occ user:add --password-from-env tester
+          php occ mail:account:create-imap tester Test user@domain.tld 127.0.0.1 993 ssl user@domain.tld mypassword 127.0.0.1 25 none user@domain.tld mypassword
+          php occ mail:account:sync 1
+          python3 - <<'PY'
+          import imaplib, ssl
+          with imaplib.IMAP4_SSL("localhost", ssl_context=ssl._create_unverified_context()) as m:
+              m.login("user@domain.tld", "mypassword")
+              for tag, flags in [('flagged', '($label1)'), ('ordinary', None)]:
+                  msg = f"From: test@example.org\r\nTo: user@domain.tld\r\nSubject: {tag}\r\nMessage-ID: <{tag}@example.org>\r\n\r\n{tag}\r\n".encode()
+                  assert m.append('INBOX', flags, None, msg)[0] == 'OK'
+              m.select('INBOX')
+              for tag in ['flagged','ordinary']:
+                  uid=m.uid('search',None,'HEADER','Subject',tag)[1][0].decode()
+                  assert uid.isdigit()
+                  open('/tmp/'+tag,'w').write(uid)
+          PY
+          offset=$(wc -c < /tmp/mail-live.log)
+          php occ mail:account:sync 1
+          tail -c "+$((offset+1))" /tmp/mail-live.log > /tmp/sync.log
+          grep -E "Message $(cat /tmp/ordinary) \(.*\) is (not )?important" /tmp/sync.log
+          if grep -E "Message $(cat /tmp/flagged) \(.*\) is (not )?important" /tmp/sync.log; then exit 1; fi
