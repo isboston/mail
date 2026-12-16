@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Mail 14635
+on:
+  push:
+    branches: ['ci/14635-*']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      imap:
+        image: ghcr.io/christophwurst/docker-imap-devel:v1.5.0@sha256:c60380bd48a3dbdc67fcbb5a6abc071d274c02bbc7f1eaac673c268b907fede4
+        env:
+          MAILNAME: mail.domain.tld
+          MAIL_ADDRESS: user@domain.tld
+          MAIL_PASS: mypassword
+        ports:
+          - 143:143
+          - 993:993
+    steps:
+      - uses: nextcloud/setup-server-action@34b73d5b0e3633f83a52227d00cc2a6c41d01d9a
+        with:
+          nextcloud-version: stable35
+          php-version: '8.4'
+          php-coverage: none
+          node-version: 'false'
+          install: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: nextcloud/apps/mail
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Install Mail
+        working-directory: nextcloud/apps/mail
+        run: |
+          composer install --no-interaction --no-progress
+          php ../../occ app:enable mail --force
+          php ../../occ status
+          php ../../occ config:system:set app.mail.verify-tls-peer --type bool --value false
+          php ../../occ config:system:set allow_local_remote_servers --type bool --value true
+      - name: Reproduce both failures on main
+        working-directory: nextcloud/apps/mail
+        run: |
+          git restore --source=HEAD^ -- lib/Service/Sync/SyncService.php lib/Db/MessageMapper.php
+          if vendor/bin/phpunit -c tests/phpunit.unit.xml --filter testPartialSyncKeepsBodyMatches tests/Unit/Service/Sync/SyncServiceTest.php; then exit 1; fi
+          if vendor/bin/phpunit -c tests/phpunit.integration.xml --filter testSubjectMatchesWithoutBodyMatches tests/Integration/Db/MessageMapperTest.php; then exit 1; fi
+          git restore -- lib/Service/Sync/SyncService.php lib/Db/MessageMapper.php
+      - name: Unit tests
+        working-directory: nextcloud/apps/mail
+        run: composer run test:unit
+      - name: Database tests
+        if: always()
+        working-directory: nextcloud/apps/mail
+        run: vendor/bin/phpunit -c tests/phpunit.integration.xml tests/Integration/Db/MessageMapperTest.php
+      - name: Dovecot mailbox sync
+        if: always()
+        working-directory: nextcloud/apps/mail
+        run: vendor/bin/phpunit -c tests/phpunit.integration.xml tests/Integration/MailboxSynchronizationTest.php
+      - name: Coding style
+        if: always()
+        working-directory: nextcloud/apps/mail
+        run: composer run cs:check -- --config=.php-cs-fixer.dist.php $(git diff HEAD^ --name-only -- lib tests)

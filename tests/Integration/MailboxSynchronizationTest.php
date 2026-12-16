@@ -147,6 +147,26 @@ final class MailboxSynchronizationTest extends TestCase {
 		self::assertCount(0, $syncJson['vanishedMessages']);
 	}
 
+	public function testBodyOnlySearchAfterSync(): void {
+		$account = new Account($this->account);
+		$inbox = Server::get(MailboxMapper::class)->find($account, 'INBOX');
+		$message = $this->getMessageBuilder()
+			->from('sender@example.org')
+			->to('user@domain.tld')
+			->subject('Ordinary subject')
+			->body('UniqueNeedle')
+			->finish();
+		$uid = $this->saveMessage('INBOX', $message, $this->account);
+		$this->foldersController->sync($inbox->getId(), init: true);
+		$id = Server::get(MailManager::class)->getMessageIdForUid($inbox, $uid);
+
+		$result = $this->foldersController->sync($inbox->getId(), [$id], query: 'match:anyof subject:UniqueNeedle body:UniqueNeedle from:UniqueNeedle to:UniqueNeedle');
+		$data = $result->getData()->jsonSerialize();
+
+		self::assertSame([], $data['vanishedMessages']);
+		self::assertSame($id, $data['changedMessages'][0]->getId());
+	}
+
 	public function testSyncChangedMessage(): void {
 		/** @var SyncService $syncService */
 		$syncService = Server::get(SyncService::class);
