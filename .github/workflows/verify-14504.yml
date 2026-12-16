@@ -25,8 +25,9 @@ jobs:
         run: |
           file=lib/Service/Classification/NewMessagesClassifier.php
           git restore --source=HEAD~2 -- "$file"
-          if composer test:unit -- --filter testSkipsFlaggedOrTaggedMessages >/tmp/before 2>&1; then exit 1; fi
+          if composer test:unit -- --filter testSkipsClassifierWhenAllMessagesAreFilteredOut >/tmp/before 2>&1; then exit 1; fi
           cat /tmp/before
-          grep -F 'Failures: 1' /tmp/before
+          grep -F 'classifyImportance' /tmp/before
           git restore -- "$file"
+          composer test:unit -- --filter NewMessagesClassifierTest
           composer test:unit

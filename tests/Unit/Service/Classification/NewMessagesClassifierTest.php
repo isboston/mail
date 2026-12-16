@@ -42,7 +42,23 @@ final class NewMessagesClassifierTest extends TestCase {
 
 		$service = new NewMessagesClassifier($classifier, $tags, new NullLogger(), $this->createStub(MailManager::class));
 		$service->classifyNewMessages([$new, $flagged, $tagged, $both], new Mailbox(), $account, new Tag());
+	}
 
-		self::assertTrue($service->classifyNewMessages([$flagged, $tagged, $both], new Mailbox(), $account, new Tag()));
+	public function testSkipsClassifierWhenAllMessagesAreFilteredOut(): void {
+		$mailAccount = new MailAccount();
+		$mailAccount->setUserId('alice');
+		$account = new Account($mailAccount);
+		$flagged = new Message();
+		$flagged->setFlagImportant(true);
+
+		$tags = $this->createStub(TagMapper::class);
+		$tags->method('getTaggedMessageIdsForMessages')->willReturn([]);
+		$classifier = $this->createMock(ImportanceClassifier::class);
+		$classifier->expects(self::never())->method('classifyImportance');
+		$service = new NewMessagesClassifier($classifier, $tags, new NullLogger(), $this->createStub(MailManager::class));
+
+		$result = $service->classifyNewMessages([$flagged], new Mailbox(), $account, new Tag());
+
+		self::assertTrue($result);
 	}
 }
