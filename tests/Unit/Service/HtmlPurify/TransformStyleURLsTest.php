@@ -46,6 +46,34 @@ final class TransformStyleURLsTest extends TestCase {
 		$this->assertSame($attr, $result);
 	}
 
+	public function testMalformedDeclarationDoesNotPreventImageBlocking(): void {
+		$attr = ['style' => 'broken;color:red;background-image:url(https://example.com/image.jpg)'];
+		$config = HTMLPurifier_Config::createDefault();
+		$context = new HTMLPurifier_Context();
+		$this->urlGenerator->method('imagePath')
+			->with('mail', 'blocked-image.png')
+			->willReturn('/apps/mail/img/blocked-image.png');
+
+		$result = $this->transform->transform($attr, $config, $context);
+
+		$this->assertSame(';color:red;background-image:url(/apps/mail/img/blocked-image.png)', $result['style']);
+		$this->assertSame($attr['style'], $result['data-original-style']);
+	}
+
+	public function testSemicolonInImageUrl(): void {
+		$attr = ['style' => 'background-image:url("https://example.com/a;b.jpg");color:red'];
+		$config = HTMLPurifier_Config::createDefault();
+		$context = new HTMLPurifier_Context();
+		$this->urlGenerator->method('imagePath')
+			->with('mail', 'blocked-image.png')
+			->willReturn('/apps/mail/img/blocked-image.png');
+
+		$result = $this->transform->transform($attr, $config, $context);
+
+		$this->assertSame('background-image:url(/apps/mail/img/blocked-image.png);color:red', $result['style']);
+		$this->assertSame($attr['style'], $result['data-original-style']);
+	}
+
 	public function testStyleWithHttpUrlBlocked(): void {
 		$attr = ['style' => 'background-image: url(http://example.com/image.jpg);'];
 		$config = HTMLPurifier_Config::createDefault();
