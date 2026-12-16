@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Mail 14659 verification
+on:
+  push:
+    branches: ['ci/14659-*']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: nextcloud/setup-server-action@34b73d5b0e3633f83a52227d00cc2a6c41d01d9a
+        with:
+          nextcloud-version: stable35
+          php-version: '8.5'
+          php-coverage: none
+          node-version: 'false'
+          install: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: nextcloud/apps/mail
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Install Mail
+        working-directory: nextcloud/apps/mail
+        run: |
+          composer install --no-interaction --no-progress
+          php ../../occ app:enable mail --force
+          php ../../occ status
+      - name: Compare inline PNG before and after
+        working-directory: nextcloud
+        run: |
+          cat > /tmp/render.php <<'PHP'
+          <?php
+          define('OC_CONSOLE', true);
+          require getcwd().'/lib/base.php';
+          \OCP\Server::get(\OCP\App\IAppManager::class)->loadApp('mail');
+          $html = \OCP\Server::get(\OCA\Mail\Service\Html::class);
+          $style = 'background-image:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");color:red';
+          try {
+              $out = $html->sanitizeHtmlMailBody(1, "<div style='$style'>Mail 14659 - body visible</div>", []);
+              echo $out, PHP_EOL;
+              if (!str_contains($out, 'Mail 14659 - body visible') || !str_contains($out, 'data:image/png;base64,') || !str_contains($out, 'color:')) exit(1);
+          } catch (Throwable $e) {
+              echo $e->getMessage(), PHP_EOL;
+              exit(2);
+          }
+          PHP
+          file=lib/Service/HtmlPurify/TransformStyleURLs.php
+          git -C apps/mail restore --source=HEAD^ -- "$file"
+          php /tmp/render.php || echo "Baseline exit code $?"
+          git -C apps/mail restore -- "$file"
+          php /tmp/render.php
+      - name: Check message rendering in Nextcloud
+        working-directory: nextcloud
+        run: |
+          php <<'PHP'
+          <?php
+          define('OC_CONSOLE', true);
+          require 'lib/base.php';
+          \OCP\Server::get(\OCP\App\IAppManager::class)->loadApp('mail');
+          $html = \OCP\Server::get(\OCA\Mail\Service\Html::class);
+          foreach (['broken;color:red;background-image:url(https://example.invalid/image.jpg)', 'background-image:url(https://example.invalid/a\3b b.jpg);color:red'] as $style) {
+              $out = $html->sanitizeHtmlMailBody(1, "<div style='$style'>Mail 14659 - body visible</div>", []);
+              echo $out, PHP_EOL;
+              if (!str_contains($out, 'Mail 14659 - body visible') || !str_contains($out, 'blocked-image') || !str_contains($out, 'color:')) {
+                  exit(1);
+              }
+          }
+          PHP
+      - name: Mail unit tests
+        if: success() || failure()
+        working-directory: nextcloud/apps/mail
+        run: composer run test:unit

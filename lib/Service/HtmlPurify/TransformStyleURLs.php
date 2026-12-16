@@ -37,12 +37,15 @@ class TransformStyleURLs extends HTMLPurifier_AttrTransform {
 			return $attr;
 		}
 
-		// Check if there is a background image given
-		$cssAttributes = explode(';', $attr['style']);
+		// HTMLPurifier can decode escaped semicolons inside image URLs.
+		$cssAttributes = preg_split('/url\([^)]*\)(*SKIP)(*F)|;/i', $attr['style']);
+		if ($cssAttributes === false) {
+			unset($attr['style']);
+			return $attr;
+		}
 
 		$func = function ($cssAttribute) {
-			if (preg_match('/\S/', $cssAttribute) === 0) {
-				// empty or whitespace
+			if (!str_contains($cssAttribute, ':')) {
 				return '';
 			}
 
