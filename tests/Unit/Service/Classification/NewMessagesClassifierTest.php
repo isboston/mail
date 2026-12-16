@@ -42,5 +42,7 @@ final class NewMessagesClassifierTest extends TestCase {
 
 		$service = new NewMessagesClassifier($classifier, $tags, new NullLogger(), $this->createStub(MailManager::class));
 		$service->classifyNewMessages([$new, $flagged, $tagged, $both], new Mailbox(), $account, new Tag());
+
+		self::assertTrue($service->classifyNewMessages([$flagged, $tagged, $both], new Mailbox(), $account, new Tag()));
 	}
 }
