@@ -1,0 +1,31 @@
+name: Check message menu
+on:
+  push:
+    branches: [verify/14728]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install chromium --with-deps
+      - name: Chromium menu before and after
+        run: node check-menu.mjs
+      - name: ESLint
+        if: always()
+        run: npx --no-install eslint src/components/MenuEnvelope.vue
+      - name: Frontend tests
+        if: always()
+        run: npm run test:unit
