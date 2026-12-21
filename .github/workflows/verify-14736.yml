@@ -1,0 +1,39 @@
+name: Check unified inbox
+on:
+  push:
+    branches: [verify/14736]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Reproduce on main
+        run: |
+          git restore --source=01da74232e456971ea4bdb6804183aa0476b474d -- src/components/NavigationMailbox.vue src/store/mainStore/actions.js
+          if npm run test:unit -- src/tests/unit/components/NavigationMailbox.vue.spec.js >/tmp/before 2>&1; then cat /tmp/before; exit 1; fi
+          tail -40 /tmp/before
+          grep -F 'when no inbox grants the seen right' /tmp/before
+          grep -iE 'expected true to be false|expected true to (deeply )?equal false' /tmp/before
+      - name: Check mailbox and store with fix
+        if: always()
+        run: |
+          git restore -- src/components/NavigationMailbox.vue src/store/mainStore/actions.js
+          npm run test:unit -- src/tests/unit/components/NavigationMailbox.vue.spec.js src/tests/unit/store/actions.spec.js
+      - name: Lint changed files
+        if: always()
+        run: npx --no-install eslint src/components/NavigationMailbox.vue src/store/mainStore/actions.js src/tests/unit/components/NavigationMailbox.vue.spec.js
+      - name: Frontend unit suite
+        run: npm run test:unit
