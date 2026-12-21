@@ -20,5 +20,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: npx playwright install chromium --with-deps
       - name: Chromium menu before and after
         run: node check-menu.mjs
+      - name: ESLint
+        if: always()
+        run: npx --no-install eslint src/components/MenuEnvelope.vue
+      - name: Frontend tests
+        if: always()
+        run: npm run test:unit

@@ -28,7 +28,7 @@ ${imports(s)}
  </script>`)
  await build({...opts,build:{outDir:'check-dist'}})
  const server=await preview({...opts,build:{outDir:'check-dist'},preview:{host:'127.0.0.1'}})
- const browser=await chromium.launch({channel:'chrome'})
+ const browser=await chromium.launch()
  let reproduced=0
  for(const width of [1024,1280,1920]){
   const page=await browser.newPage({viewport:{width,height:950}})
@@ -36,7 +36,10 @@ ${imports(s)}
   page.setDefaultTimeout(6000)
   await page.goto(server.resolvedUrls.local[0])
   try{
-   console.log(phase,width,await page.evaluate(()=>window.vm?.inlineMenuSize))
+   await page.waitForFunction(()=>window.vm?.$refs.envelope)
+   const inline=await page.evaluate(async()=>{window.vm.recomputeMenuSize++;await window.vm.$nextTick();return window.vm.inlineMenuSize})
+   console.log(phase,width,inline)
+   assert.equal(inline,({1024:0,1280:2,1920:5})[width])
    await page.locator('button[aria-haspopup],.action-item__menutoggle').first().click()
    await page.getByText('Copy direct link',{exact:true}).filter({visible:true}).first().waitFor()
    await page.getByText('More actions',{exact:true}).filter({visible:true}).first().click()
@@ -47,12 +50,12 @@ ${imports(s)}
    const stale=text.includes('Only for message recipients')
    console.log('RESULT',phase,width,'View source',count,'stale',stale,JSON.stringify(text))
    if(stale||count>1)reproduced++
-   if(phase==='after'){assert.equal(count,1);assert.equal(stale,false);assert.ok(text.includes('Forward message as attachment'));if(width===1024)assert.ok(text.split('|').includes('Reply'))}
+   if(phase==='after'){assert.equal(count,1);assert.equal(stale,false);assert.ok(text.includes('Forward message as attachment'));assert.equal(text.split('|').includes('Reply'),width===1024);assert.equal(text.split('|').length,width===1024?9:8)}
   }catch(e){console.log((await page.locator('body').innerHTML()).slice(-1700));throw e}
   await page.close()
  }
  await browser.close()
  await server.httpServer.close()
- if(phase==='before')assert.ok(reproduced>0)
+ if(phase==='before')assert.equal(reproduced,3)
 }
 process.exit(0)
