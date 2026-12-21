@@ -28,7 +28,7 @@ ${imports(s)}
  </script>`)
  await build({...opts,build:{outDir:'check-dist'}})
  const server=await preview({...opts,build:{outDir:'check-dist'},preview:{host:'127.0.0.1'}})
- const browser=await chromium.launch()
+ const browser=await chromium.launch({channel:'chrome'})
  let reproduced=0
  for(const width of [1024,1280,1920]){
   const page=await browser.newPage({viewport:{width,height:950}})
@@ -38,16 +38,16 @@ ${imports(s)}
   try{
    console.log(phase,width,await page.evaluate(()=>window.vm?.inlineMenuSize))
    await page.locator('button[aria-haspopup],.action-item__menutoggle').first().click()
-   await page.getByText('Copy direct link',{exact:true}).first().waitFor()
-   await page.getByText('More actions',{exact:true}).first().click()
-   await page.getByText('Edit as new message',{exact:true}).first().waitFor()
+   await page.getByText('Copy direct link',{exact:true}).filter({visible:true}).first().waitFor()
+   await page.getByText('More actions',{exact:true}).filter({visible:true}).first().click()
+   await page.getByText('Edit as new message',{exact:true}).filter({visible:true}).first().waitFor()
    await page.waitForTimeout(450)
-   const text=await page.locator('body').innerText()
+   const text=(await page.locator('[role=menuitem]').allInnerTexts()).join('|')
    const count=(text.match(/View source/g)||[]).length
    const stale=text.includes('Only for message recipients')
    console.log('RESULT',phase,width,'View source',count,'stale',stale,JSON.stringify(text))
    if(stale||count>1)reproduced++
-   if(phase==='after'){assert.equal(count,1);assert.equal(stale,false);assert.ok(text.includes('Forward message as attachment'));if(width===1024)assert.ok(text.includes('Reply'))}
+   if(phase==='after'){assert.equal(count,1);assert.equal(stale,false);assert.ok(text.includes('Forward message as attachment'));if(width===1024)assert.ok(text.split('|').includes('Reply'))}
   }catch(e){console.log((await page.locator('body').innerHTML()).slice(-1700));throw e}
   await page.close()
  }
