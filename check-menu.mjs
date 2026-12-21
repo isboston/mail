@@ -50,7 +50,7 @@ ${imports(s)}
    const stale=text.includes('Only for message recipients')
    console.log('RESULT',phase,width,'View source',count,'stale',stale,JSON.stringify(text))
    if(stale||count>1)reproduced++
-   if(phase==='after'){assert.equal(count,1);assert.equal(stale,false);assert.ok(text.includes('Forward message as attachment'));assert.equal(text.split('|').includes('Reply'),width===1024);assert.equal(text.split('|').length,width===1024?9:8)}
+   if(phase==='after'){assert.equal(count,1);assert.equal(stale,false);assert.ok(text.includes('Forward message as attachment'));assert.equal(text.split('|').includes('Reply'),width===1024);assert.equal(text,(width===1024?'Reply|':'')+'More actions|Forward message as attachment|Edit as new message|Reply with meeting|View source|Print message|Download message|Save message to Files|Download thread data for debugging')}
   }catch(e){console.log((await page.locator('body').innerHTML()).slice(-1700));throw e}
   await page.close()
  }
