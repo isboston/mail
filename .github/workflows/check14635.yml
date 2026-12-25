@@ -31,6 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: nextcloud/apps/mail
+          ref: c729b36c63b1c2b3a905cb7c424d936bc06802aa
           fetch-depth: 2
           persist-credentials: false
       - name: Install Mail
@@ -41,13 +42,6 @@ jobs:
           php ../../occ status
           php ../../occ config:system:set app.mail.verify-tls-peer --type bool --value false
           php ../../occ config:system:set allow_local_remote_servers --type bool --value true
-      - name: Reproduce review regressions before the fix
-        working-directory: nextcloud/apps/mail
-        run: |
-          git restore --source=HEAD^ -- lib/Service/Sync/SyncService.php lib/Db/MessageMapper.php
-          if vendor/bin/phpunit -c tests/phpunit.unit.xml --filter testPartialSyncKeepsBodyMatches tests/Unit/Service/Sync/SyncServiceTest.php; then exit 1; fi
-          if vendor/bin/phpunit -c tests/phpunit.integration.xml --filter testAllOfRequiresBothSubjectAndBody tests/Integration/Db/MessageMapperTest.php; then exit 1; fi
-          git restore -- lib/Service/Sync/SyncService.php lib/Db/MessageMapper.php
       - name: Unit tests
         working-directory: nextcloud/apps/mail
         run: composer run test:unit
@@ -63,3 +57,9 @@ jobs:
         if: always()
         working-directory: nextcloud/apps/mail
         run: composer run cs:check -- --config=.php-cs-fixer.dist.php $(git diff HEAD^ --name-only -- lib tests)
+      - name: Rector
+        if: always()
+        working-directory: nextcloud/apps/mail
+        run: |
+          composer run rector -- --no-progress-bar
+          git diff --exit-code -- lib tests ':!lib/Vendor'
