@@ -31,12 +31,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: nextcloud/apps/mail
-          ref: c729b36c63b1c2b3a905cb7c424d936bc06802aa
+          repository: nextcloud/mail
+          ref: refs/pull/14671/merge
           fetch-depth: 2
           persist-credentials: false
       - name: Install Mail
         working-directory: nextcloud/apps/mail
         run: |
+          test "$(git rev-parse HEAD^2)" = c729b36c63b1c2b3a905cb7c424d936bc06802aa
           composer install --no-interaction --no-progress
           php ../../occ app:enable mail --force
           php ../../occ status
